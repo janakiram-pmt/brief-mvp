@@ -1,0 +1,244 @@
+{
+  "name": "Brief — Psychiatry Intake Brain (MVP)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1 · Index the practice's documents (run once)\nManual run. Pulls the psychiatrist's PDFs (intake protocols, screening criteria, practice guidelines) from Google Drive, chunks + embeds them, and stores them in an in-memory vector index that lives inside n8n.",
+        "height": 540,
+        "width": 1040,
+        "color": 4
+      },
+      "id": "note1",
+      "name": "Sticky Note — Indexing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-80, -140]
+    },
+    {
+      "parameters": {
+        "content": "## 2 · The intake brain (called by the voice platform)\nThe Tamil/English voice agent (Vapi / Retell / Twilio) runs the live call, then POSTs the transcript here. This workflow grounds a case brief in the practice's own protocols (RAG) and emails it to the psychiatrist. Voice + speech layer lives outside n8n — see tech design.",
+        "height": 560,
+        "width": 1000,
+        "color": 5
+      },
+      "id": "note2",
+      "name": "Sticky Note — Runtime",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-80, 440]
+    },
+    {
+      "parameters": {},
+      "id": "1",
+      "name": "Index practice docs",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 60]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "queryString": "mimeType='application/pdf'",
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "value": "ENTER_PSYCHIATRY_FOLDER_ID",
+            "mode": "id"
+          }
+        },
+        "options": {}
+      },
+      "id": "2",
+      "name": "List psychiatry PDFs",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [200, 60]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        }
+      },
+      "id": "3",
+      "name": "Download file",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [400, 60]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": "psychiatry_kb"
+      },
+      "id": "4",
+      "name": "Insert to Vector Index",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.1,
+      "position": [640, 60]
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "textSplittingMode": "custom",
+        "options": {}
+      },
+      "id": "5",
+      "name": "Default Data Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1,
+      "position": [580, 300]
+    },
+    {
+      "parameters": {
+        "chunkSize": 1000,
+        "chunkOverlap": 200,
+        "options": {}
+      },
+      "id": "6",
+      "name": "Recursive Character Text Splitter",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [580, 480]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "id": "7",
+      "name": "Gemini Embeddings (index)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [800, 300]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "brief-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "8",
+      "name": "Voice platform: call ended",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 660]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Produce a structured psychiatric intake case brief from the call transcript below. Sections: Patient Summary, Presenting Concern, History & Timeline, Risk Flags, Relevant Protocol Notes, Suggested Next Step.\n\nTranscript:\n{{ $json.body.transcript }}",
+        "options": {
+          "systemMessage": "You are Brief, the intake brain for a solo psychiatry practice. Turn a call transcript into a clear case brief for the psychiatrist. Use the knowledge_base tool to pull the practice's own intake protocol and screening criteria and reflect them in the brief. Surface any self-harm / crisis / risk signals PROMINENTLY at the top. You do not diagnose or treat — you organize the case and recommend the psychiatrist review and book the patient."
+        }
+      },
+      "id": "9",
+      "name": "Draft Case Brief",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [240, 660]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {}
+      },
+      "id": "10",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [140, 880]
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolName": "knowledge_base",
+        "toolDescription": "Retrieve the practice's own intake protocol, screening criteria, and guidelines to ground the case brief.",
+        "memoryKey": "psychiatry_kb",
+        "topK": 4
+      },
+      "id": "11",
+      "name": "Practice Knowledge Base (tool)",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.1,
+      "position": [360, 880]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-001"
+      },
+      "id": "12",
+      "name": "Gemini Embeddings (query)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [360, 1080]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "sendTo": "ENTER_PSYCHIATRIST_EMAIL",
+        "subject": "=New patient case brief — {{ $now.format('dd LLL, HH:mm') }}",
+        "message": "={{ $json.output }}",
+        "options": {}
+      },
+      "id": "13",
+      "name": "Email brief to psychiatrist",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [520, 660]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "Brief created and sent to the psychiatrist.",
+        "options": {}
+      },
+      "id": "14",
+      "name": "Acknowledge to voice platform",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [740, 660]
+    }
+  ],
+  "connections": {
+    "Index practice docs": {
+      "main": [[{ "node": "List psychiatry PDFs", "type": "main", "index": 0 }]]
+    },
+    "List psychiatry PDFs": {
+      "main": [[{ "node": "Download file", "type": "main", "index": 0 }]]
+    },
+    "Download file": {
+      "main": [[{ "node": "Insert to Vector Index", "type": "main", "index": 0 }]]
+    },
+    "Default Data Loader": {
+      "ai_document": [[{ "node": "Insert to Vector Index", "type": "ai_document", "index": 0 }]]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [[{ "node": "Default Data Loader", "type": "ai_textSplitter", "index": 0 }]]
+    },
+    "Gemini Embeddings (index)": {
+      "ai_embedding": [[{ "node": "Insert to Vector Index", "type": "ai_embedding", "index": 0 }]]
+    },
+    "Voice platform: call ended": {
+      "main": [[{ "node": "Draft Case Brief", "type": "main", "index": 0 }]]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [[{ "node": "Draft Case Brief", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Practice Knowledge Base (tool)": {
+      "ai_tool": [[{ "node": "Draft Case Brief", "type": "ai_tool", "index": 0 }]]
+    },
+    "Gemini Embeddings (query)": {
+      "ai_embedding": [[{ "node": "Practice Knowledge Base (tool)", "type": "ai_embedding", "index": 0 }]]
+    },
+    "Draft Case Brief": {
+      "main": [[{ "node": "Email brief to psychiatrist", "type": "main", "index": 0 }]]
+    },
+    "Email brief to psychiatrist": {
+      "main": [[{ "node": "Acknowledge to voice platform", "type": "main", "index": 0 }]]
+    }
+  }
+}
