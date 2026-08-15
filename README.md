@@ -166,7 +166,7 @@ n8n workflow: [`brief-workflow.json`](./brief-workflow.json)
 
 **To view / screenshot:** open n8n → **Import from File** → `brief-workflow.json` → **Tidy up** → screenshot the canvas (sticky notes label each branch). For the raw JSON, select-all → copy → paste into an editor with syntax highlighting.
 
-> _[ Drop your n8n canvas + JSON screenshot here ]_
+<img width="512" height="606" alt="Screenshot 2026-08-15 at 15 54 55" src="https://github.com/user-attachments/assets/850fa8a1-92f5-4c1d-9658-3419fc8eeba0" />
 
 ---
 
